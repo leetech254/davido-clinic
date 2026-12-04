@@ -1,0 +1,153 @@
+import type { Member } from '@/lib/preview';
+import { contentPath, type ContentType, type PublicPost } from '@/lib/content';
+
+function escapeHtml(value: unknown) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] || character);
+}
+
+function config() {
+  return { apiKey: process.env.RESEND_API_KEY || '', from: process.env.EMAIL_FROM || '', replyTo: process.env.EMAIL_REPLY_TO || '' };
+}
+
+const contentEmailTemplates: Record<ContentType, { label: string; subjectLabel: string; intro: string; cta: string }> = {
+  event: { label: 'Davido Clinic EVENT', subjectLabel: 'Event', intro: 'A new Davido Clinic event has been published for the community.', cta: 'View event details' },
+  retreat: { label: 'Davido Clinic RETREAT', subjectLabel: 'Retreat', intro: 'A new Davido Clinic retreat announcement has been published for members.', cta: 'View retreat details' },
+  research: { label: 'Davido Clinic RESEARCH', subjectLabel: 'Research post', intro: 'A new Davido Clinic research post is available from the public knowledge desk.', cta: 'Read the research post' },
+  update: { label: 'Davido Clinic COMMUNITY UPDATE', subjectLabel: 'Community update', intro: 'A new Davido Clinic community update is available for you.', cta: 'Read the community update' },
+};
+
+export async function sendPaymentWelcomeEmail(member: Member, receipt?: string) {
+  const { apiKey, from, replyTo } = config();
+  if (!apiKey || !from) return { sent: false as const, configured: false as const, error: 'Email is not configured. Add RESEND_API_KEY and EMAIL_FROM in Vercel.' };
+  if (!member.email) return { sent: false as const, configured: true as const, error: 'Member email address is missing.' };
+
+  const paidDate = member.paidAt ? new Date(member.paidAt).toLocaleDateString('en-KE', { day: 'numeric', month: 'long', year: 'numeric' }) : new Date().toLocaleDateString('en-KE', { day: 'numeric', month: 'long', year: 'numeric' });
+  const safeName = escapeHtml(member.name);
+  const safeRegNo = escapeHtml(member.regNo);
+  const safeSchoolRegNo = escapeHtml(member.schoolRegNo || 'Not supplied');
+  const safeClubRegNo = escapeHtml(member.clubRegNo || member.regNo);
+  const safeYear = escapeHtml(member.year || 'Not supplied');
+  const safeReceipt = escapeHtml(receipt || member.paymentReceipt || 'Pending provider receipt');
+  const safePaidDate = escapeHtml(paidDate);
+  const safePhone = escapeHtml(member.paymentPhone || member.phone);
+  const safeReference = escapeHtml(member.paymentReference || member.paymentRequestId || 'Available in your Davido Clinic account');
+  const idempotencyKey = `davido-payment-welcome/${member.paymentRequestId || member.paymentReference || member.regNo}`.slice(0, 256);
+  const subject = `Welcome to Davido Clinic, ${member.name} · KES 100 payment confirmed`;
+  const text = `Dear ${member.name},\n\nThank you for registering with Davido Linguistic Clinic. Your KES 100 registration payment has been confirmed with status SUCCESS, and you are now an official Davido Clinic member.\n\nSchool registration number: ${member.schoolRegNo || 'Not supplied'}\nYear of study: ${member.year || 'Not supplied'}\nDavido Clinic club number: ${member.clubRegNo || member.regNo}\nM-Pesa number: ${member.paymentPhone || member.phone}\nM-Pesa receipt: ${receipt || member.paymentReceipt || 'Pending provider receipt'}\nPayment status: SUCCESS\nPayment date: ${paidDate}\nLee Tec request/payment reference: ${member.paymentReference || member.paymentRequestId || 'Available in your Davido Clinic account'}\nAmount: KES 100\n\nKeep this email for your records. You can check your account at ${process.env.NEXT_PUBLIC_SITE_URL || ''}/account.\n\nWelcome to the circle,\nDavido Linguistic Clinic`;
+  const html = `<div style="background:#f6f1e7;padding:32px 16px;font-family:Arial,sans-serif;color:#12244f"><div style="max-width:620px;margin:0 auto;background:#fffdf8;border:1px solid #e5ddce"><div style="background:#12244f;padding:28px 32px;color:#fffdf8"><div style="font-size:12px;letter-spacing:3px;color:#e8c36c;font-weight:700">LAIKIPIA UNIVERSITY</div><div style="font-size:18px;letter-spacing:2px;margin-top:8px">LANGUAGE SCHOLARS COMMUNITY</div></div><div style="padding:32px"><div style="color:#a07626;font-size:11px;letter-spacing:2px;font-weight:700">PAYMENT CONFIRMED · OFFICIAL MEMBER</div><h1 style="font-family:Georgia,serif;font-size:34px;margin:14px 0;color:#12244f">Welcome, ${safeName}.</h1><p style="font-size:16px;line-height:1.7;color:#546076">Thank you for registering. Your KES 100 payment has been confirmed with status <strong>SUCCESS</strong>, and you are now an official member of Davido Linguistic Clinic.</p><div style="background:#f1eadc;padding:20px;margin:24px 0"><div style="font-size:11px;color:#806f55;letter-spacing:1px">MEMBERSHIP RECEIPT</div><p style="line-height:1.8;margin:10px 0"><strong>School registration number:</strong> ${safeSchoolRegNo}<br/><strong>Year of study:</strong> ${safeYear}<br/><strong>Davido Clinic club number:</strong> ${safeClubRegNo}<br/><strong>M-Pesa number:</strong> ${safePhone}<br/><strong>Receipt:</strong> ${safeReceipt}<br/><strong>Payment status:</strong> SUCCESS<br/><strong>Payment date:</strong> ${safePaidDate}<br/><strong>Lee Tec reference:</strong> ${safeReference}<br/><strong>Amount:</strong> KES 100</p></div><p style="font-size:14px;line-height:1.7;color:#546076">Keep this email for your records. Your account is now available through the Davido Clinic member lookup.</p><a href="${escapeHtml(process.env.NEXT_PUBLIC_SITE_URL || '')}/account" style="display:inline-block;background:#c9962e;color:#12244f;padding:14px 18px;text-decoration:none;font-weight:700">View my Davido Clinic account</a><p style="font-size:14px;line-height:1.7;color:#546076;margin-top:28px">Welcome to the circle,<br/><strong>Davido Linguistic Clinic</strong></p></div></div></div>`;
+  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey };
+  const payload: Record<string, unknown> = { from, to: [member.email], subject, html, text };
+  if (replyTo) payload.reply_to = replyTo;
+
+  try {
+    const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers, body: JSON.stringify(payload) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return { sent: false as const, configured: true as const, error: data?.message || data?.name || `Email provider returned HTTP ${response.status}.` };
+    return { sent: true as const, configured: true as const, id: data?.id ? String(data.id) : undefined };
+  } catch {
+    return { sent: false as const, configured: true as const, error: 'Unable to connect to the email provider.' };
+  }
+}
+
+export async function sendMemberEmailUpdateConfirmation(member: Member) {
+  const { apiKey, from, replyTo } = config();
+  if (!apiKey || !from) return { sent: false as const, configured: false as const, error: 'Email is not configured.' };
+  if (!member.email) return { sent: false as const, configured: true as const, error: 'Member email address is missing.' };
+  const safeName = escapeHtml(member.name);
+  const safeSchoolRegNo = escapeHtml(member.schoolRegNo || 'Not supplied');
+  const safeClubRegNo = escapeHtml(member.clubRegNo || member.regNo);
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://davido-clinic.leetec.online';
+  const subject = 'Davido Clinic member details updated successfully';
+  const safeYear = escapeHtml(member.year || 'Not supplied');
+  const text = `Dear ${member.name},\n\nYour Davido Clinic member details were updated successfully.\n\nSchool registration number: ${member.schoolRegNo || 'Not supplied'}\nDavido Clinic club number: ${member.clubRegNo || member.regNo}\nYear of study: ${member.year || 'Not supplied'}\nEmail: ${member.email}\n\nYou can check your account at ${siteUrl}/account.\n\nDavido Linguistic Clinic`;
+  const html = `<div style="background:#f6f1e7;padding:32px 16px;font-family:Arial,sans-serif;color:#12244f"><div style="max-width:620px;margin:0 auto;background:#fffdf8;border:1px solid #e5ddce"><div style="background:#12244f;padding:28px 32px;color:#fffdf8"><div style="font-size:12px;letter-spacing:3px;color:#e8c36c;font-weight:700">LAIKIPIA UNIVERSITY</div><div style="font-size:18px;letter-spacing:2px;margin-top:8px">LANGUAGE SCHOLARS COMMUNITY</div></div><div style="padding:32px"><div style="color:#a07626;font-size:11px;letter-spacing:2px;font-weight:700">MEMBER DETAILS UPDATED</div><h1 style="font-family:Georgia,serif;font-size:32px;margin:14px 0;color:#12244f">Your Davido Clinic record is up to date.</h1><p style="font-size:16px;line-height:1.7;color:#546076">Dear ${safeName}, your member details were updated successfully. Future Davido Clinic research, event, retreat, and community notifications will use the email address below.</p><div style="background:#f1eadc;padding:20px;margin:24px 0;line-height:1.9"><strong>School registration number:</strong> ${safeSchoolRegNo}<br/><strong>Davido Clinic club number:</strong> ${safeClubRegNo}<br/><strong>Year of study:</strong> ${safeYear}<br/><strong>Email:</strong> ${escapeHtml(member.email)}</div><a href="${escapeHtml(`${siteUrl}/account`)}" style="display:inline-block;background:#c9962e;color:#12244f;padding:14px 18px;text-decoration:none;font-weight:700">View my Davido Clinic account</a><p style="font-size:14px;line-height:1.7;color:#546076;margin-top:28px">Davido Linguistic Clinic</p></div></div></div>`;
+  const updateKey = String((member as Member & { emailUpdateAt?: string }).emailUpdateAt || Date.now());
+  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `davido-email-update/${member.clubRegNo || member.regNo}/${updateKey}`.slice(0, 256) };
+  const payload: Record<string, unknown> = { from, to: [member.email], subject, html, text };
+  if (replyTo) payload.reply_to = replyTo;
+  try {
+    const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers, body: JSON.stringify(payload) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return { sent: false as const, configured: true as const, error: data?.message || data?.name || `Email provider returned HTTP ${response.status}.` };
+    return { sent: true as const, configured: true as const, id: data?.id ? String(data.id) : undefined };
+  } catch { return { sent: false as const, configured: true as const, error: 'Unable to connect to the email provider.' }; }
+}
+
+export async function sendRetreatPaymentConfirmationEmail(member: Member, receipt?: string) {
+  const { apiKey, from, replyTo } = config();
+  if (!apiKey || !from) return { sent: false as const, configured: false as const, error: 'Email is not configured. Add RESEND_API_KEY and EMAIL_FROM in Vercel.' };
+  if (!member.email) return { sent: false as const, configured: true as const, error: 'Member email address is missing.' };
+
+  const paidDate = member.retreatPaidAt ? new Date(member.retreatPaidAt).toLocaleDateString('en-KE', { day: 'numeric', month: 'long', year: 'numeric' }) : new Date().toLocaleDateString('en-KE', { day: 'numeric', month: 'long', year: 'numeric' });
+  const safeName = escapeHtml(member.name);
+  const safeRegNo = escapeHtml(member.regNo);
+  const safeReceipt = escapeHtml(receipt || member.retreatPaymentReceipt || 'Pending provider receipt');
+  const safePaidDate = escapeHtml(paidDate);
+  const safePhone = escapeHtml(member.retreatPaymentPhone || member.paymentPhone || member.phone);
+  const safeReference = escapeHtml(member.retreatPaymentReference || member.retreatPaymentRequestId || 'Available in your Davido Clinic account');
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || '';
+  const idempotencyKey = `davido-retreat-payment/${member.retreatPaymentRequestId || member.retreatPaymentReference || member.regNo}`.slice(0, 256);
+  const subject = `Thomson Falls retreat payment confirmed · ${member.name}`;
+  const text = `Dear ${member.name},\n\nYour KES 200 Thomson Falls retreat payment has been confirmed. You are booked for the Davido Clinic member retreat on Sunday, 29 November 2026.\n\nEvent: Davido Clinic Thomson Falls member retreat\nRetreat date: Sunday, 29 November 2026\nDestination: Thomson Falls, Nyahururu\nRegistration number: ${member.regNo}\nEmail: ${member.email || 'Not supplied'}\nContact phone: ${member.phone}\nRetreat M-Pesa number: ${member.retreatPaymentPhone || member.paymentPhone || member.phone}\nM-Pesa receipt: ${receipt || member.retreatPaymentReceipt || 'Pending provider receipt'}\nPayment status: SUCCESS\nPayment date: ${paidDate}\nLee Tec reference: ${member.retreatPaymentReference || member.retreatPaymentRequestId || 'Available in your Davido Clinic account'}\nAmount: KES 200\n\nKeep this email for your records. You can check your booking at ${siteUrl}/retreat.\n\nWe look forward to travelling with you,\nDavido Linguistic Clinic`;
+  const html = `<div style="background:#f6f1e7;padding:32px 16px;font-family:Arial,sans-serif;color:#12244f"><div style="max-width:620px;margin:0 auto;background:#fffdf8;border:1px solid #e5ddce"><div style="background:#12244f;padding:28px 32px;color:#fffdf8"><div style="font-size:12px;letter-spacing:3px;color:#e8c36c;font-weight:700">LAIKIPIA UNIVERSITY</div><div style="font-size:18px;letter-spacing:2px;margin-top:8px">LANGUAGE SCHOLARS COMMUNITY</div></div><div style="padding:32px"><div style="color:#a07626;font-size:11px;letter-spacing:2px;font-weight:700">RETREAT BOOKING CONFIRMED</div><h1 style="font-family:Georgia,serif;font-size:34px;margin:14px 0;color:#12244f">See you at Thomson Falls, ${safeName}.</h1><p style="font-size:16px;line-height:1.7;color:#546076">Your KES 200 contribution has been confirmed. You are booked for the Davido Clinic member retreat on <strong>Sunday, 29 November 2026</strong>.</p><div style="background:#f1eadc;padding:20px;margin:24px 0"><div style="font-size:11px;color:#806f55;letter-spacing:1px">RETREAT PAYMENT RECEIPT</div><p style="line-height:1.8;margin:10px 0"><strong>Member:</strong> ${safeName}<br/><strong>Registration number:</strong> ${safeRegNo}<br/><strong>Email:</strong> ${escapeHtml(member.email || 'Not supplied')}<br/><strong>Contact phone:</strong> ${escapeHtml(member.phone)}<br/><strong>Retreat M-Pesa number:</strong> ${safePhone}<br/><strong>Receipt:</strong> ${safeReceipt}<br/><strong>Payment status:</strong> SUCCESS<br/><strong>Payment date:</strong> ${safePaidDate}<br/><strong>Lee Tec reference:</strong> ${safeReference}<br/><strong>Amount:</strong> KES 200<br/><strong>Destination:</strong> Thomson Falls, Nyahururu</p></div><p style="font-size:14px;line-height:1.7;color:#546076">Keep this email for your records. It confirms your retreat payment and booking.</p><a href="${escapeHtml(`${siteUrl}/retreat`)}" style="display:inline-block;background:#c9962e;color:#12244f;padding:14px 18px;text-decoration:none;font-weight:700">View retreat details</a><p style="font-size:14px;line-height:1.7;color:#546076;margin-top:28px">We look forward to travelling with you,<br/><strong>Davido Linguistic Clinic</strong></p></div></div></div>`;
+  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey };
+  const payload: Record<string, unknown> = { from, to: [member.email], subject, html, text };
+  if (replyTo) payload.reply_to = replyTo;
+
+  try {
+    const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers, body: JSON.stringify(payload) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return { sent: false as const, configured: true as const, error: data?.message || data?.name || `Email provider returned HTTP ${response.status}.` };
+    return { sent: true as const, configured: true as const, id: data?.id ? String(data.id) : undefined };
+  } catch { return { sent: false as const, configured: true as const, error: 'Unable to connect to the email provider.' }; }
+}
+
+export async function sendRetreatAnnouncementEmail(member: Member) {
+  const { apiKey, from, replyTo } = config();
+  if (!apiKey || !from) return { sent: false as const, configured: false as const, error: 'Email is not configured. Add RESEND_API_KEY and EMAIL_FROM in Vercel.' };
+  if (!member.email) return { sent: false as const, configured: true as const, error: 'Member email address is missing.' };
+  const safeName = escapeHtml(member.name);
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://davido-clinic.leetec.online';
+  const whatsapp = 'https://wa.me/254723617436';
+  const subject = 'Important Davido Clinic retreat update · Thomson Falls and Cherika pickup';
+  const text = `Dear ${member.name},\n\nThis is an important update for all approved Davido Clinic members about the Thomson Falls retreat.\n\nEvent: Davido Clinic Thomson Falls member retreat\nDate: Sunday, 29 November 2026\nMeeting / pickup point: Cherika\nStart time: 11:00 PM\nContribution: KES 200 for transport and entry\nPayment deadline: 2:00 PM today, Saturday 28 November 2026 (East Africa Time)\n\nNew retreat payments close automatically at the deadline. If you have already started a payment prompt, complete it on your M-Pesa phone and keep your receipt.\n\nFor support, call +254 723 617 436 or WhatsApp us at ${whatsapp}.\nRetreat details: ${siteUrl}/retreat\n\nWe look forward to travelling with you,\nDavido Linguistic Clinic`;
+  const html = `<div style="background:#f6f1e7;padding:32px 16px;font-family:Arial,sans-serif;color:#12244f"><div style="max-width:620px;margin:0 auto;background:#fffdf8;border:1px solid #e5ddce"><div style="background:#12244f;padding:28px 32px;color:#fffdf8"><div style="font-size:12px;letter-spacing:3px;color:#e8c36c;font-weight:700">LAIKIPIA UNIVERSITY</div><div style="font-size:18px;letter-spacing:2px;margin-top:8px">LANGUAGE SCHOLARS COMMUNITY</div></div><div style="padding:32px"><div style="color:#a07626;font-size:11px;letter-spacing:2px;font-weight:700">IMPORTANT RETREAT UPDATE</div><h1 style="font-family:Georgia,serif;font-size:32px;margin:14px 0;color:#12244f">Thomson Falls retreat details</h1><p style="font-size:16px;line-height:1.7;color:#546076">Dear ${safeName}, here are the confirmed arrangements for the Davido Clinic member retreat.</p><div style="background:#f1eadc;padding:20px;margin:24px 0;line-height:1.9"><strong>Date:</strong> Sunday, 29 November 2026<br/><strong>Meeting / pickup point:</strong> Cherika<br/><strong>Start time:</strong> 11:00 PM<br/><strong>Contribution:</strong> KES 200 · Transport and entry<br/><strong>Payment deadline:</strong> 2:00 PM today, Saturday 28 November 2026 (East Africa Time)</div><p style="font-size:14px;line-height:1.7;color:#546076"><strong>Important:</strong> New retreat payments close automatically at the deadline. If you have already started a payment prompt, complete it on your M-Pesa phone and keep your receipt.</p><p style="font-size:14px;line-height:1.7;color:#546076">Need help? Call <strong>+254 723 617 436</strong> or <a href="${whatsapp}" style="color:#1d6b42;font-weight:700">WhatsApp Davido Clinic support</a>.</p><a href="${escapeHtml(`${siteUrl}/retreat`)}" style="display:inline-block;background:#c9962e;color:#12244f;padding:14px 18px;text-decoration:none;font-weight:700">View retreat details</a><p style="font-size:14px;line-height:1.7;color:#546076;margin-top:28px">We look forward to travelling with you,<br/><strong>Davido Linguistic Clinic</strong></p></div></div></div>`;
+  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `davido-retreat-announcement/2026-11-28/${member.regNo}`.slice(0, 256) };
+  const payload: Record<string, unknown> = { from, to: [member.email], subject, html, text };
+  if (replyTo) payload.reply_to = replyTo;
+  try {
+    const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers, body: JSON.stringify(payload) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return { sent: false as const, configured: true as const, error: data?.message || data?.name || `Email provider returned HTTP ${response.status}.` };
+    return { sent: true as const, configured: true as const, id: data?.id ? String(data.id) : undefined };
+  } catch { return { sent: false as const, configured: true as const, error: 'Unable to connect to the email provider.' }; }
+}
+
+export async function sendContentAnnouncementEmail(member: Member, post: PublicPost) {
+  const { apiKey, from, replyTo } = config();
+  if (!apiKey || !from) return { sent: false as const, configured: false as const, error: 'Email is not configured. Add RESEND_API_KEY and EMAIL_FROM in Vercel.' };
+  if (!member.email) return { sent: false as const, configured: true as const, error: 'Member email address is missing.' };
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://davido-clinic.leetec.online';
+  const template = contentEmailTemplates[post.type];
+  const safeName = escapeHtml(member.name);
+  const safeTitle = escapeHtml(post.title);
+  const safeExcerpt = escapeHtml(post.excerpt);
+  const safeDate = escapeHtml(post.eventDate || 'See event details');
+  const safeLocation = escapeHtml(post.eventLocation || 'See event details');
+  const path = contentPath(post);
+  const subject = `Davido Clinic ${template.subjectLabel}: ${post.title}`;
+  const isCalendarPost = post.type === 'event' || post.type === 'retreat';
+  const detailText = isCalendarPost ? `\nDate: ${post.eventDate || 'See event details'}\nLocation: ${post.eventLocation || 'See event details'}` : '';
+  const detailHtml = isCalendarPost ? `<div style="background:#f1eadc;padding:20px;margin:24px 0;line-height:1.9"><strong>Date:</strong> ${safeDate}<br/><strong>Location:</strong> ${safeLocation}</div>` : '';
+  const text = `Dear ${member.name},\n\n${template.intro}\n\n${post.title}\n\n${post.excerpt}${detailText}\n\n${template.cta}: ${siteUrl}${path}\n\nDavido Linguistic Clinic`;
+  const html = `<div style="background:#f6f1e7;padding:32px 16px;font-family:Arial,sans-serif;color:#12244f"><div style="max-width:620px;margin:0 auto;background:#fffdf8;border:1px solid #e5ddce"><div style="background:#12244f;padding:28px 32px;color:#fffdf8"><div style="font-size:12px;letter-spacing:3px;color:#e8c36c;font-weight:700">${template.label}</div><div style="font-size:18px;letter-spacing:2px;margin-top:8px">LANGUAGE SCHOLARS COMMUNITY</div></div><div style="padding:32px"><div style="color:#a07626;font-size:11px;letter-spacing:2px;font-weight:700">${template.subjectLabel.toUpperCase()}</div><h1 style="font-family:Georgia,serif;font-size:32px;margin:14px 0;color:#12244f">${safeTitle}</h1><p style="font-size:16px;line-height:1.7;color:#546076">Dear ${safeName}, ${template.intro}</p><p style="font-size:16px;line-height:1.7;color:#546076">${safeExcerpt}</p>${detailHtml}<a href="${escapeHtml(`${siteUrl}${path}`)}" style="display:inline-block;background:#c9962e;color:#12244f;padding:14px 18px;text-decoration:none;font-weight:700">${template.cta}</a><p style="font-size:14px;line-height:1.7;color:#546076;margin-top:28px">Davido Linguistic Clinic</p></div></div></div>`;
+  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `davido-content/${post.slug}/${member.regNo}`.slice(0, 256) };
+  const payload: Record<string, unknown> = { from, to: [member.email], subject, html, text };
+  if (replyTo) payload.reply_to = replyTo;
+  try {
+    const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers, body: JSON.stringify(payload) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return { sent: false as const, configured: true as const, error: data?.message || data?.name || `Email provider returned HTTP ${response.status}.` };
+    return { sent: true as const, configured: true as const, id: data?.id ? String(data.id) : undefined };
+  } catch { return { sent: false as const, configured: true as const, error: 'Unable to connect to the email provider.' }; }
+}

@@ -1,0 +1,9 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import Link from 'next/link';
+import { findExecutiveLeaderBySlug } from '@/lib/leaders';
+import { logoPath } from '@/lib/preview';
+
+export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> { const leader = await findExecutiveLeaderBySlug(params.slug); if (!leader) return { title: 'Leader not found', description: 'The requested Davido Clinic executive leader could not be found.', robots: { index: false, follow: false }, alternates: { canonical: '/scholars' } }; const title = `${leader.name} · Davido Clinic executive leader`; const description = `${leader.name}, ${leader.role} in the Davido Linguistic Clinic executive leadership team.`; const image = leader.photo || logoPath; return { title, description, alternates: { canonical: `/scholars/${leader.slug}` }, openGraph: { type: 'profile', title, description: leader.bio || description, images: [{ url: image, alt: `${leader.name} · ${leader.role}` }] }, twitter: { card: 'summary_large_image', title, description, images: [image] } }; }
+
+export default async function LeaderProfile({ params }: { params: { slug: string } }) { const leader = await findExecutiveLeaderBySlug(params.slug); if (!leader) notFound(); return <div className="profile profile-text"><div><div className="eyebrow">Davido Clinic executive leadership</div><div className="tag">Public leadership profile</div><h1>{leader.name}</h1><h2>{leader.role}</h2>{leader.bio && <p>{leader.bio}</p>}{leader.phone ? <p><strong>Phone:</strong> <a href={`tel:${leader.phone}`}>{leader.phone}</a></p> : <p className="helper">Phone contact will be added by the administrator.</p>}<div className="actions" style={{ marginTop: 28 }}><Link className="button" href="/scholars">Back to leaders ↗</Link><Link className="button alt" href="/">Davido Clinic homepage</Link></div></div></div>; }
