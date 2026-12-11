@@ -1,25 +1,9 @@
 import { NextResponse } from 'next/server';
-import { createAdminSession, verifyAdminCredentials } from '@/lib/auth';
 
-export async function POST(request: Request) {
-  const form = await request.formData();
-  const email = String(form.get('email') || '').trim().toLowerCase();
-  const password = String(form.get('password') || '');
-  const response = NextResponse.redirect(new URL('/admin?error=invalid', request.url));
+const disabled = () => NextResponse.json({ error: 'This personal website does not provide member registration, accounts, or bookings.' }, { status: 410 });
 
-  if (!email || !password || !verifyAdminCredentials(email, password)) return response;
-
-  const loggedIn = NextResponse.redirect(new URL('/admin', request.url));
-  loggedIn.cookies.set('davido_admin_session', await createAdminSession({ email }), {
-    httpOnly: true,
-    sameSite: 'none',
-    secure: true,
-    maxAge: 604800,
-    path: '/',
-  });
-  return loggedIn;
-}
-
-export async function GET(request: Request) {
-  return NextResponse.redirect(new URL('/admin', request.url));
-}
+export const GET = disabled;
+export const POST = disabled;
+export const PUT = disabled;
+export const PATCH = disabled;
+export const DELETE = disabled;

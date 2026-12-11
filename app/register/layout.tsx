@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Register or Enrol | Davido Linguistic Clinic',
-  description: 'Register a learner or send an enrolment enquiry to Davido Linguistic Clinic for literacy, language, tutoring, and inclusive communication support.',
+  title: 'Davido Linguistic Clinic',
+  description: 'Visit the Davido Linguistic Clinic homepage for public information and contact details.',
   robots: { index: false, follow: false },
 };
 

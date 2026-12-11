@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 
-export async function GET(request: Request) {
-  const response = NextResponse.redirect(new URL('/admin', request.url));
-  response.cookies.set('davido_admin_session', '', { httpOnly: true, sameSite: 'none', secure: true, maxAge: 0, path: '/' });
-  return response;
-}
+const disabled = () => NextResponse.json({ error: 'This personal website does not provide member registration, accounts, or bookings.' }, { status: 410 });
+
+export const GET = disabled;
+export const POST = disabled;
+export const PUT = disabled;
+export const PATCH = disabled;
+export const DELETE = disabled;
