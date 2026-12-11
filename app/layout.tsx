@@ -25,9 +25,9 @@ export const metadata: Metadata = {
     title,
     description,
     locale: 'en_KE',
-    images: [{ url: '/opengraph-image', width: 1200, height: 630, type: 'image/png', alt: 'Davido Linguistic Clinic — Read. Write. Speak. Connect.' }],
+    images: [{ url: '/images/davido-clinic-poster.jpg', width: 1200, height: 630, type: 'image/png', alt: 'Davido Linguistic Clinic — Read. Write. Speak. Connect.' }],
   },
-  twitter: { card: 'summary_large_image', title, description, images: [{ url: '/opengraph-image', alt: 'Davido Linguistic Clinic' }] },
+  twitter: { card: 'summary_large_image', title, description, images: [{ url: '/images/davido-clinic-poster.jpg', alt: 'Davido Linguistic Clinic' }] },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1, 'max-video-preview': -1 } },
 };
 

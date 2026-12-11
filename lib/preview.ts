@@ -9,4 +9,4 @@ export function getMemberYear(member: Pick<Member, 'year' | 'level'>): string {
   return YEAR_CATEGORIES.find((category) => category.toLowerCase() === legacyLevel) || '';
 }
 
-export const logoPath = '/davido-mark.svg';
+export const logoPath = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/davido-mark.svg`;

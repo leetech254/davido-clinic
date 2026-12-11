@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
 
-export default function UpdatesIndex() {
+export default function UpdatesRedirect() {
   redirect('/research');
 }

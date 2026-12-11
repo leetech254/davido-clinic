@@ -1,0 +1,15 @@
+User-Agent: *
+Allow: /
+Allow: /services
+Allow: /programme
+Allow: /about
+Allow: /updates
+Allow: /research
+Allow: /scholars
+Disallow: /admin
+Disallow: /api/
+Disallow: /account
+Disallow: /register
+Disallow: /retreat
+
+Sitemap: https://leetech254.github.io/davido-clinic/sitemap.xml
